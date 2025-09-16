@@ -20,15 +20,26 @@ COPY src ./src
 FROM base AS uv-runtime
 COPY --from=uv-binary /uv /usr/local/bin/uv
 ARG PROJECT_EXTRAS=
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system .${PROJECT_EXTRAS:+[$PROJECT_EXTRAS]}
+ARG PRIMARY_INDEX_URL=
+ARG EXTRA_INDEX_URL=
+RUN --mount=type=cache,target=/root/.cache/uv /bin/sh -c "set -e; \
+    FLAGS=''; \
+    if [ -n \"$PRIMARY_INDEX_URL\" ]; then FLAGS=\"$FLAGS --index-url $PRIMARY_INDEX_URL\"; fi; \
+    if [ -n \"$EXTRA_INDEX_URL\" ]; then FLAGS=\"$FLAGS --extra-index-url $EXTRA_INDEX_URL\"; fi; \
+    uv pip install --system $FLAGS .${PROJECT_EXTRAS:+[$PROJECT_EXTRAS]};"
 ENTRYPOINT ["uv-pyx-demo"]
 CMD []
 
 # -------- pip-powered runtime --------
 FROM base AS pip-runtime
 ARG PROJECT_EXTRAS=
+ARG PRIMARY_INDEX_URL=
+ARG EXTRA_INDEX_URL=
 RUN pip install --upgrade pip setuptools wheel
-RUN pip install .${PROJECT_EXTRAS:+[$PROJECT_EXTRAS]}
+RUN /bin/sh -c "set -e; \
+    FLAGS=''; \
+    if [ -n \"$PRIMARY_INDEX_URL\" ]; then FLAGS=\"$FLAGS --index-url $PRIMARY_INDEX_URL\"; fi; \
+    if [ -n \"$EXTRA_INDEX_URL\" ]; then FLAGS=\"$FLAGS --extra-index-url $EXTRA_INDEX_URL\"; fi; \
+    pip install $FLAGS .${PROJECT_EXTRAS:+[$PROJECT_EXTRAS]};"
 ENTRYPOINT ["uv-pyx-demo"]
 CMD []

@@ -1,9 +1,10 @@
-# uv-pyx-implementation-test
+﻿# uv-pyx-implementation-test
 
 A minimal GPU-aware Python project packaged with `uv` that demonstrates how to
 run a simple CuPy workload locally and inside Docker. The goal is to benchmark
 image build and start-up times when installing dependencies with `uv` versus the
-traditional `pip` client that pulls from PyPI.
+traditional `pip` client that pulls from PyPI, and now the beta
+[`pyx`](https://astral.sh/blog/pyx) registry backend for uv.
 
 ## Project layout
 
@@ -22,6 +23,8 @@ traditional `pip` client that pulls from PyPI.
 - Optional: a CUDA-capable GPU with the matching CuPy wheel (e.g.
   `cupy-cuda12x`). Update the `PROJECT_EXTRAS` build argument if you need a
   different wheel.
+- Optional: access to the hosted pyx beta or a self-hosted pyx registry if you
+  want to compare against PyPI.
 
 ## Local development with uv
 
@@ -49,6 +52,20 @@ Execute the test suite:
 uv run pytest
 ```
 
+### Using uv with pyx locally
+
+If your pyx organization exposes a Simple API endpoint (for example
+`https://org.pyx.dev/simple`) and requires a token, pass it directly to `uv pip`:
+
+```bash
+PYX_URL="https://<token>@org.pyx.dev/simple"
+uv pip install --index-url "$PYX_URL" -e .[dev]
+uv pip install --index-url "$PYX_URL" .[gpu]
+```
+
+You can also export `PIP_INDEX_URL` before running `uv pip` so the flag is picked
+up automatically.
+
 ## Docker builds
 
 The repository ships with a single `Dockerfile` that contains two targets:
@@ -56,11 +73,33 @@ The repository ships with a single `Dockerfile` that contains two targets:
 - `uv-runtime` uses the standalone uv binary to install dependencies.
 - `pip-runtime` uses the stock `pip` client to install from PyPI.
 
+Both targets accept optional build arguments so you can benchmark pyx (or another
+private index):
+
+- `PRIMARY_INDEX_URL` - passed to `--index-url`.
+- `EXTRA_INDEX_URL` - passed to `--extra-index-url`.
+- `PROJECT_EXTRAS` - install extras, e.g. `gpu`.
+
 Build both images (requires Docker BuildKit):
 
 ```bash
 docker build --target uv-runtime -t uv-pyx-demo:uv .
 docker build --target pip-runtime -t uv-pyx-demo:pip .
+```
+
+Benchmark pyx by pointing the builds at your registry:
+
+```bash
+# Replace <token>@org.pyx.dev/simple with the endpoint your account provides
+docker build \
+  --target uv-runtime \
+  --build-arg PRIMARY_INDEX_URL=https://<token>@org.pyx.dev/simple \
+  -t uv-pyx-demo:uv-pyx .
+
+docker build \
+  --target pip-runtime \
+  --build-arg PRIMARY_INDEX_URL=https://<token>@org.pyx.dev/simple \
+  -t uv-pyx-demo:pip-pyx .
 ```
 
 Include GPU extras during the build if your environment supports CuPy wheels:
@@ -75,17 +114,21 @@ Run the container:
 docker run --rm uv-pyx-demo:uv --vector-size 200000
 ```
 
-Repeat with the pip image by changing the tag.
+Repeat with the pip or pyx-tagged images by changing the tag.
 
-## Benchmark
+## Benchmark template
 
+Populate the table below with your own measurements (e.g. from `docker build`
+and `docker run` output).
 
-| Installer | Image tag             | Build time (s) | Cold start (s) | Notes     |
-|-----------|-----------------------|----------------|----------------|-----------|
-| `uv`      | `uv-pyx-demo:uv`      | Building 8.1s  |                |SIZE: 323MB|
-| `pip`     | `uv-pyx-demo:pip`     | Building 20.0s |                |SIZE: 302MB|
-| `uv-gpu`  | `uv-pyx-demo:uv-gpu`  | Building 23.9s |                |SIZE: 669MB|
-| `pip-gpu` | `uv-pyx-demo:pip-gpu` | Building 49.4s |                |SIZE: 654MB|
+| Installer | Image tag             | Build time (s) | Cold start (s) | Notes |
+|-----------|-----------------------|----------------|----------------|-------|
+| `uv`      | `uv-pyx-demo:uv`      |                |                |       |
+| `uv+pyx`  | `uv-pyx-demo:uv-pyx`  |                |                |       |
+| `pip`     | `uv-pyx-demo:pip`     |                |                |       |
+| `pip+pyx` | `uv-pyx-demo:pip-pyx` |                |                |       |
+| `uv-gpu`  | `uv-pyx-demo:uv-gpu`  |                |                |       |
+| `pip-gpu` | `uv-pyx-demo:pip-gpu` |                |                |       |
 
 ## Troubleshooting
 
@@ -95,3 +138,6 @@ Repeat with the pip image by changing the tag.
 - When running without CuPy the code falls back to NumPy, which means workloads
   execute on the CPU. This still exercises the same code paths so you can run
   tests in CI environments without GPUs.
+- If Docker builds fail against a pyx endpoint, confirm your token uses the
+  Simple API format (`https://<token>@host/simple`) and that the host is
+  reachable from your network.
