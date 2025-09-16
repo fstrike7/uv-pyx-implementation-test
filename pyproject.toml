@@ -1,0 +1,28 @@
+[project]
+name = "uv-pyx-implementation-test"
+version = "0.1.0"
+description = "Demo GPU-aware Python project for benchmarking uv vs pip installs"
+readme = "README.md"
+authors = [{ name = "Faus" }]
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26"
+]
+
+[project.optional-dependencies]
+gpu = ["cupy-cuda12x>=13.0.0"]
+dev = [
+    "pytest>=8.3",
+    "pytest-mock>=3.14"
+]
+
+[project.scripts]
+uv-pyx-demo = "uv_pyx_implementation_test.main:main"
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
